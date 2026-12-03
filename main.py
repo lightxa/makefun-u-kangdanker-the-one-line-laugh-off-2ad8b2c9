@@ -44,7 +44,9 @@ def _check_gate(line: str) -> int:
     """Self-check the joke against the 1-200 character gate.
 
     Returns the measured length so the caller can report it, and
-    raises ValueError if the line ever drifts outside the gate.
+    raises ValueError if the line ever drifts outside the gate, picks
+    up a control character, or carries stray surrounding whitespace
+    that would silently change what the gate actually counts.
     """
     measured = len(line)
     if measured < GATE_LOWER or measured > GATE_UPPER:
@@ -52,6 +54,10 @@ def _check_gate(line: str) -> int:
             f"entry is {measured} characters, "
             f"outside the {GATE_LOWER}-{GATE_UPPER} gate"
         )
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in line):
+        raise ValueError("entry contains a control character")
+    if line != line.strip():
+        raise ValueError("entry has leading or trailing whitespace")
     return measured
 
 
@@ -65,9 +71,20 @@ def _render_payload(line: str) -> str:
     return line
 
 
+def _prepare_folder(folder: Path) -> Path:
+    """Create the output folder if needed and hand it back.
+
+    Keeping folder creation apart from the write itself means a
+    failure to create the folder is reported before any file is
+    touched, and the write step below stays focused on one job.
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
 def _persist(payload: str, folder: Path) -> Path:
     """Create the output folder if needed and write entry.txt."""
-    folder.mkdir(parents=True, exist_ok=True)
+    _prepare_folder(folder)
     target = folder / OUTPUT_FILENAME
     target.write_text(payload, encoding="utf-8")
     return target
